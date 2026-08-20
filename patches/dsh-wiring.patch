@@ -1,0 +1,132 @@
+﻿diff --git a/packages/api/remotes/package.json b/packages/api/remotes/package.json
+index 42a7d14070..00dd686d59 100644
+--- a/packages/api/remotes/package.json
++++ b/packages/api/remotes/package.json
+@@ -61,6 +61,7 @@
+     "@deepseek-ai/cordis": "workspace:^",
+     "@deepseek-ai/dsh-agent": "workspace:^",
+     "@deepseek-ai/dsh-api-gateway": "workspace:^",
++    "@deepseek-ai/dsh-balance": "workspace:^",
+     "@deepseek-ai/dsh-commands": "workspace:^",
+     "@deepseek-ai/dsh-credentials": "workspace:^",
+     "@deepseek-ai/dsh-goal": "workspace:^",
+@@ -78,6 +79,7 @@
+   "devDependencies": {
+     "@deepseek-ai/dsh-agent": "workspace:^",
+     "@deepseek-ai/dsh-api-gateway": "workspace:^",
++    "@deepseek-ai/dsh-balance": "workspace:^",
+     "@deepseek-ai/dsh-commands": "workspace:^",
+     "@deepseek-ai/dsh-credentials": "workspace:^",
+     "@deepseek-ai/dsh-goal": "workspace:^",
+diff --git a/packages/api/remotes/src/client/index.ts b/packages/api/remotes/src/client/index.ts
+index 210ec0bf80..68ed320578 100644
+--- a/packages/api/remotes/src/client/index.ts
++++ b/packages/api/remotes/src/client/index.ts
+@@ -6,6 +6,7 @@ import goalsRemote from '@deepseek-ai/dsh-goal/remote'
+ import dynamicRemote from '@deepseek-ai/dsh-cordis-host-runner/remote'
+ import pluginInventoryRemote from '@deepseek-ai/dsh-host-plugin-inventory/remote'
+ import messageFeedbackRemote from '@deepseek-ai/dsh-message-feedback/remote'
++import balanceRemote from '@deepseek-ai/dsh-balance/remote'
+ import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+ 
+ export type { TypertClientRemote as ClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+@@ -14,6 +15,8 @@ export type {} from '@deepseek-ai/dsh-commands/remote'
+ export type {} from '@deepseek-ai/dsh-goal/remote'
+ export type {} from '@deepseek-ai/dsh-host-plugin-inventory/remote'
+ export type {} from '@deepseek-ai/dsh-message-feedback/remote'
++export type {} from '@deepseek-ai/dsh-balance/remote'
++export type { BalanceValue } from '@deepseek-ai/dsh-balance/types'
+ // The forwarded-event allowlist's selection seat: without it in the consumer's
+ // compilation face `TypertRemoteEvent` is `never` and every `$on` call fails.
+ export type { ApiRemoteForwardedEvent } from '../types.ts'
+@@ -106,7 +109,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
+   const disposers: Array<() => Promise<void>> = []
+   try {
+     for (const contribution of [
+-      commandsRemote, goalsRemote, dynamicRemote, pluginInventoryRemote, messageFeedbackRemote,
++      commandsRemote, goalsRemote, dynamicRemote, pluginInventoryRemote, messageFeedbackRemote, balanceRemote,
+     ]) {
+       disposers.push(await ctx.remote.$mount(contribution))
+     }
+diff --git a/packages/api/remotes/tsconfig.client.json b/packages/api/remotes/tsconfig.client.json
+index a0161dd047..0a4fdf5328 100644
+--- a/packages/api/remotes/tsconfig.client.json
++++ b/packages/api/remotes/tsconfig.client.json
+@@ -33,6 +33,9 @@
+     {
+       "path": "../../feedback/message-feedback"
+     },
++    {
++      "path": "../../balance/balance"
++    },
+     {
+       "path": "../../host/plugin-inventory"
+     },
+diff --git a/packages/bundle/web-app/cordis.patch.yml b/packages/bundle/web-app/cordis.patch.yml
+index b06e63b54f..ee511d6d9a 100644
+--- a/packages/bundle/web-app/cordis.patch.yml
++++ b/packages/bundle/web-app/cordis.patch.yml
+@@ -66,6 +66,9 @@
+       config:
+         maxNoteBytes: 8192
+ 
++    - id: balance
++      name: '@deepseek-ai/dsh-balance'
++
+     # Browser Session export: `/export` command plus the shared download dialog.
+     - id: session-log-download
+       name: '@deepseek-ai/dsh-session-log-export'
+@@ -246,6 +249,10 @@
+     - id: ui-message-feedback
+       name: '@deepseek-ai/dsh-client-ui-message-feedback'
+ 
++    # DeepSeek account balance readout under the composer.
++    - id: ui-balance
++      name: '@deepseek-ai/dsh-client-ui-balance'
++
+     # Model selection: the /model popupSelect + composer seat over session.models.
+     - id: ui-model-selection
+       name: '@deepseek-ai/dsh-client-ui-model-selection'
+diff --git a/packages/bundle/web-app/package.json b/packages/bundle/web-app/package.json
+index ca4709a2a9..1d5f79b5b9 100644
+--- a/packages/bundle/web-app/package.json
++++ b/packages/bundle/web-app/package.json
+@@ -47,12 +47,14 @@
+     "@deepseek-ai/dsh-agent-presets": "workspace:^",
+     "@deepseek-ai/dsh-api-remotes": "workspace:^",
+     "@deepseek-ai/dsh-app-boot": "workspace:^",
++    "@deepseek-ai/dsh-balance": "workspace:^",
+     "@deepseek-ai/dsh-client-connection": "workspace:^",
+     "@deepseek-ai/dsh-client-hmr": "workspace:^",
+     "@deepseek-ai/dsh-client-locale": "workspace:^",
+     "@deepseek-ai/dsh-client-modules": "workspace:^",
+     "@deepseek-ai/dsh-client-runtime": "workspace:^",
+     "@deepseek-ai/dsh-client-ui-agent-preset": "workspace:^",
++    "@deepseek-ai/dsh-client-ui-balance": "workspace:^",
+     "@deepseek-ai/dsh-client-ui-commands": "workspace:^",
+     "@deepseek-ai/dsh-client-ui-conversation": "workspace:^",
+     "@deepseek-ai/dsh-client-ui-cordis": "workspace:^",
+diff --git a/tsconfig.client.json b/tsconfig.client.json
+index e599f76f1b..391ea05f2d 100644
+--- a/tsconfig.client.json
++++ b/tsconfig.client.json
+@@ -78,6 +78,7 @@
+     { "path": "./packages/client/ui-directory-picker-native" },
+     { "path": "./packages/client/ui-goal" },
+     { "path": "./packages/client/ui-message-feedback" },
++    { "path": "./packages/client/ui-balance" },
+     { "path": "./packages/client/ui-model-selection" },
+     { "path": "./packages/client/ui-agent-preset" },
+     { "path": "./packages/client/ui-permission-presets" },
+diff --git a/tsconfig.host.json b/tsconfig.host.json
+index 459036247a..33ad988780 100644
+--- a/tsconfig.host.json
++++ b/tsconfig.host.json
+@@ -153,6 +153,7 @@
+     { "path": "./packages/storage/storage-sqlite" },
+     { "path": "./packages/storage/storage-domain" },
+     { "path": "./packages/feedback/message-feedback" },
++    { "path": "./packages/balance/balance" },
+     { "path": "./packages/workspace/workspace" },
+     { "path": "./packages/session/session-title" },
+     { "path": "./packages/session/session-title-llm" },
